@@ -14,11 +14,10 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from .gh_stub import arguments, initial_state, new_pr
+from .gh_stub import REPOSITORY, arguments, initial_state, new_pr
 
 FIXTURES = Path(__file__).parent / "fixtures"
-HTTPS_URL = "https://github.com/northwind-labs/webapp.git"
-PR_URL = "https://github.com/northwind-labs/webapp/pull/42"
+HTTPS_URL = f"https://github.com/{REPOSITORY}.git"
 
 VALID_DEPS = {"name": "webapp", "version": "1.4.2", "packages": ["apps/web", "apps/api"]}
 # What an automated "prune" left behind: the file stops inside the array.
@@ -101,7 +100,7 @@ class Sandbox:
 
     def write_gh(self, template: str) -> None:
         gh = self.bin / "gh"
-        gh.write_text(template.format(log=self.gh_log, pr_url=PR_URL))
+        gh.write_text(template.format(log=self.gh_log))
         gh.chmod(0o755)
 
     def configure_github(self, *, checks: tuple[str, ...]) -> None:
