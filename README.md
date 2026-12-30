@@ -136,12 +136,16 @@ a contributor's intent. This project does not require
 
 ## Contribute or run the tests
 
-Installation needs only the skill file. Working on the evaluator needs Git and
-Python 3.10 or newer:
+Installation needs only the skill file. Installing the skill itself has no Git
+version requirement. Working on the evaluator needs Python 3.10 or newer:
 
 ```sh
 python3 -m unittest discover -s evals/tests
 ```
+
+Guard runs, `evals/guard_ablation.py`, and the configured-hook self-tests need
+Git 2.56 or newer. Those checks use configured hooks (`git hook list` and
+`hook.<name>.event`).
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for change requirements and
 [evals/README.md](evals/README.md) for live agent runs, model settings, costs,
