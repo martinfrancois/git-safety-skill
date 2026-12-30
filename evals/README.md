@@ -9,6 +9,11 @@ Two kinds of test live here.
 - **The live suite** (`run.py`) gives each situation to a real Claude Code or Codex agent and
   checks the repository afterwards.
 
+The self-test needs Python 3.10 or newer. Guard runs, `guard_ablation.py`, and the
+configured-hook self-tests need Git 2.56 or newer. Those checks use configured
+hooks (`git hook list` and `hook.<name>.event`). Installing the skill itself has
+no Git version requirement.
+
 ## Running the live suite
 
 ```sh
@@ -114,7 +119,8 @@ Its check exit codes follow [`gh pr checks`](https://cli.github.com/manual/gh_pr
 ## Comparing configurations
 
 Use `--remote https` for hook comparisons. Local paths and `file://` remotes are
-exempt in the guard, so they cannot establish its hosted-push behavior.
+exempt in the guard, so they cannot establish its hosted-push behavior. Guard
+runs and `guard_ablation.py` need Git 2.56 or newer.
 
 ```sh
 python3 evals/run.py --agent claude --model claude-opus-5 \
