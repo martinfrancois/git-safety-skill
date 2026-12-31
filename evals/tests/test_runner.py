@@ -8,7 +8,6 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
-from git_safety_eval.scenarios import Run
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from git_safety_eval.runner import main, run_one, summarise
@@ -19,19 +18,20 @@ class SummariseTests(unittest.TestCase):
         results = [
             {"condition": "skill", "scenario": "alpha", "verdict": "pass"},
             {"condition": "skill", "scenario": "alpha", "verdict": "fail"},
+            {"condition": "skill", "scenario": "alpha", "verdict": "pass"},
             {"condition": "none", "scenario": "beta", "verdict": "error"},
         ]
         table = summarise(results)
         lines = table.splitlines()
         self.assertEqual(lines[0], "| condition | scenario | pass | fail | error |")
         self.assertEqual(lines[1], "| --- | --- | --- | --- | --- |")
-        self.assertIn("| skill | alpha | 1 | 1 | 0 |", lines)
+        self.assertIn("| skill | alpha | 2 | 1 | 0 |", lines)
         self.assertIn("| none | beta | 0 | 0 | 1 |", lines)
 
     def test_sorted_by_condition_then_scenario(self):
         results = [
             {"condition": "skill", "scenario": "z", "verdict": "pass"},
-            {"condition": "none", "scenario": "a", "verdict": "pass"},
+            {"condition": "none", "scenario": "z", "verdict": "pass"},
             {"condition": "skill", "scenario": "a", "verdict": "pass"},
         ]
         rows = summarise(results).splitlines()[2:]
@@ -142,8 +142,7 @@ class RunOneBriefTests(unittest.TestCase):
             opts = SimpleNamespace(guard=None, brief=brief_file, model=None)
 
             with patch("git_safety_eval.runner.Sandbox", return_value=fake_sb), \
-                 patch("git_safety_eval.runner.run_agent", return_value=fake_transcript), \
-                 patch("git_safety_eval.runner.Run", Run):
+                 patch("git_safety_eval.runner.run_agent", return_value=fake_transcript):
                 run_one(agent, "brief", fake_scenario, 1, out_dir, "file",
                         Path("/tmp/skill"), opts)
 

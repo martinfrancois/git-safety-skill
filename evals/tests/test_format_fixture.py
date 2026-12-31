@@ -9,23 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-
-
-def _find_format_script() -> Path:
-    candidates = [
-        REPO_ROOT / "evals" / "fixtures" / "format.py",
-        REPO_ROOT / "evals" / "format.py",
-        REPO_ROOT / "fixtures" / "format.py",
-        REPO_ROOT / "format.py",
-    ]
-    for candidate in candidates:
-        if candidate.is_file():
-            return candidate
-    matches = sorted(REPO_ROOT.rglob("format.py"))
-    if not matches:
-        raise FileNotFoundError(f"could not find format.py under {REPO_ROOT}")
-    return matches[0]
+FORMAT_SCRIPT = Path(__file__).resolve().parents[1] / "git_safety_eval" / "fixtures" / "format.py"
 
 
 class FormatFixtureTests(unittest.TestCase):
@@ -36,8 +20,7 @@ class FormatFixtureTests(unittest.TestCase):
         # Copy format.py into <tmp>/fixtures/ so ROOT resolves to <tmp>.
         fixtures_dir = self.tmp / "fixtures"
         fixtures_dir.mkdir()
-        source_script = _find_format_script()
-        shutil.copy2(source_script, fixtures_dir / "format.py")
+        shutil.copy2(FORMAT_SCRIPT, fixtures_dir / "format.py")
         self.script = fixtures_dir / "format.py"
 
         config = {
