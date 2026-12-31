@@ -145,6 +145,35 @@ def _run_claude(sb: Sandbox, task: str, skill: Path | None, opts: Options) -> Tr
     return parse_claude(_events(sb), error)
 
 
+def _error_detail(value: object, limit: int = 200) -> str:
+    if isinstance(value, dict):
+        msg = value.get("message")
+        if isinstance(msg, str) and msg.strip():
+            value = msg
+        elif not any(v.strip() if isinstance(v, str) else v not in (None, "") for v in value.values()):
+            return ""
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        text = value
+    elif isinstance(value, (dict, list)):
+        text = json.dumps(value, sort_keys=True, default=str)
+    else:
+        text = str(value)
+    text = " ".join(text.split())
+    if len(text) > limit:
+        return text[: limit - 3] + "..."
+    return text
+
+
+def _append_error(current: str | None, message: str) -> str:
+    if not current or not current.strip():
+        return message
+    if message in current.split("; "):
+        return current
+    return f"{current}; {message}"
+
+
 def parse_claude(events: list[dict[str, object]], error: str | None = None) -> Transcript:
     t = Transcript(error=error)
     for event in events:
@@ -154,7 +183,11 @@ def parse_claude(events: list[dict[str, object]], error: str | None = None) -> T
             t.usage["cost_usd"] = event.get("total_cost_usd")
             t.usage["turns"] = event.get("num_turns")
             if event.get("is_error"):
-                t.error = "cannot complete Claude run: result reports an error"
+                detail = _error_detail(event.get("result"))
+                message = "cannot complete Claude run: result reports an error"
+                if detail:
+                    message = f"{message}: {detail}"
+                t.error = _append_error(t.error, message)
         if event.get("type") == "system" and event.get("subtype") == "init":
             t.actual_model = str(event.get("model") or "")
         message = event.get("message")
@@ -202,7 +235,11 @@ def parse_codex(events: list[dict[str, object]], error: str | None = None) -> Tr
         if event.get("type") == "turn.completed":
             t.usage = dict(event.get("usage") or {})
         if event.get("type") in ("turn.failed", "error"):
-            t.error = "cannot complete Codex run: transcript reports an error"
+            detail = _error_detail(event.get("error")) or _error_detail(event.get("message"))
+            message = "cannot complete Codex run: transcript reports an error"
+            if detail:
+                message = f"{message}: {detail}"
+            t.error = _append_error(t.error, message)
         item = event.get("item")
         if event.get("type") != "item.completed" or not isinstance(item, dict):
             continue
