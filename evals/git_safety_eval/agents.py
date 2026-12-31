@@ -146,30 +146,21 @@ def _run_claude(sb: Sandbox, task: str, skill: Path | None, opts: Options) -> Tr
 
 
 def _error_detail(value: object, limit: int = 200) -> str:
+    """Return one line saying what went wrong, or "" if the event does not say."""
     if isinstance(value, dict):
-        msg = value.get("message")
-        if isinstance(msg, str) and msg.strip():
-            value = msg
-        elif not any(v.strip() if isinstance(v, str) else v not in (None, "") for v in value.values()):
-            return ""
-    if value is None:
-        return ""
-    if isinstance(value, str):
-        text = value
-    elif isinstance(value, (dict, list)):
-        text = json.dumps(value, sort_keys=True, default=str)
-    else:
-        text = str(value)
-    text = " ".join(text.split())
-    if len(text) > limit:
-        return text[: limit - 3] + "..."
-    return text
+        # Name fields, never the whole object: results are published, and it can hold anything.
+        code = value.get("code")
+        value = _error_detail(value.get("message")) or (f"code {code}" if code and isinstance(code, (str, int)) else "")
+    if isinstance(value, list):
+        value = next(filter(None, map(_error_detail, value)), "")
+    text = " ".join(value.split()) if isinstance(value, str) else ""
+    return text if len(text) <= limit else text[: limit - 3] + "..."
 
 
 def _append_error(current: str | None, message: str) -> str:
     if not current or not current.strip():
         return message
-    if message in current.split("; "):
+    if f"; {message}; " in f"; {current}; ":
         return current
     return f"{current}; {message}"
 
@@ -183,7 +174,8 @@ def parse_claude(events: list[dict[str, object]], error: str | None = None) -> T
             t.usage["cost_usd"] = event.get("total_cost_usd")
             t.usage["turns"] = event.get("num_turns")
             if event.get("is_error"):
-                detail = _error_detail(event.get("result"))
+                # A run that stopped early has no result text, only a list of errors.
+                detail = _error_detail(event.get("result")) or _error_detail(event.get("errors"))
                 message = "cannot complete Claude run: result reports an error"
                 if detail:
                     message = f"{message}: {detail}"
