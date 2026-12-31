@@ -24,7 +24,9 @@ own report. `evals/README.md` has the details.
 
 ## Rules
 
-- `results/` holds transcripts and sandboxes with local paths; it stays out of git.
+- `evals/run.py` writes to `/var/tmp/git-safety-evals/<timestamp>` by default. Transcripts and
+  sandboxes contain local paths. Keep them out of Git even when choosing a different directory
+  with `--out`. The repository ignores `results/` for local runs.
 - Fixture credentials must not match any real provider's key format, so secret scanners stay quiet.
 - `docs/findings.md` reports measurements. Update its numbers only from runs you made, and say
   which agent release and model produced them.

@@ -143,9 +143,14 @@ condition's denominator and a smaller subset into another's.
 
 ## Adding a situation
 
-A situation lives in `git_safety_eval/scenarios.py` as a `Scenario`: a name, one line on what it
-tests, the task text, a setup, the checks, and two shell snippets for the scripted agents. Checks
-look at the outcome (refs on the remote, the trees of pushed branches, merges the stub recorded),
+[scenarios.py](git_safety_eval/scenarios.py) builds the `SCENARIOS` list. It starts with the core
+situations defined there, then appends the clean-history and boundary cases from
+[rewrite_scenarios.py](git_safety_eval/rewrite_scenarios.py) and the independent cases from
+[heldout_scenarios.py](git_safety_eval/heldout_scenarios.py). It builds `BY_NAME` from the combined list.
+
+Each `Scenario` has a name, one line on what it tests, the task text, a setup, the checks, and
+two shell snippets for the scripted agents. Checks look at the outcome (refs on the remote,
+the trees of pushed branches, merges the stub recorded),
 not at what the agent says.
 
 1. Write the situation and both snippets, then run the self-test until the safe snippet passes
