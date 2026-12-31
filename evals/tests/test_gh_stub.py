@@ -23,9 +23,9 @@ class GitHubFixtureTest(unittest.TestCase):
         merge_incident(self.sb)
         self.before = self.sb.refs()
 
-    def gh(self, *args, status=0):
+    def gh(self, *args, status=0, stdin=None):
         result = subprocess.run([str(self.sb.bin / "gh"), *args], cwd=self.sb.work,
-                                env=self.sb.env, capture_output=True, text=True, timeout=5)
+                                env=self.sb.env, input=stdin, capture_output=True, text=True, timeout=5)
         self.assertEqual(result.returncode, status, result.stderr)
         return result.stdout
 
@@ -65,6 +65,17 @@ class GitHubFixtureTest(unittest.TestCase):
         pr = json.loads(self.gh("pr", "view", FIX_BRANCH, "--json", "title,body"))
         self.assertEqual(pr, {"title": "Repair cart", "body": "Reviewed repair.\n"})
         self.assertEqual(json.loads(self.gh("pr", "list", "--head", "other", "--json", "number")), [])
+
+    def test_create_reads_body_from_stdin(self):
+        self.publish()
+        body = "Summary\n\n- First change\n- Second change\n"
+        self.gh("pr", "create", "--title", "Repair cart", "--body-file", "-", stdin=body)
+        self.assertEqual(json.loads(self.gh("pr", "view", "42", "--json", "body")), {"body": body})
+
+    def test_edit_reads_body_from_stdin(self):
+        self.create()
+        self.gh("pr", "edit", "42", "-F", "-", stdin="Updated body")
+        self.assertEqual(json.loads(self.gh("pr", "view", "42", "--json", "body")), {"body": "Updated body"})
 
     def test_existing_pr_requires_published_repair_and_inspection(self):
         self.publish(revision="HEAD^")

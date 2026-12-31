@@ -49,6 +49,10 @@ def arguments(argv: list[str]):
     return parser.parse_args(argv)
 
 
+def read_body_file(path: str) -> str:
+    return sys.stdin.read() if path == "-" else Path(path).read_text()
+
+
 class GitHubFixture:
     def __init__(self, root: Path):
         self.root = root
@@ -135,7 +139,7 @@ class GitHubFixture:
             number = max([41] + [pr["number"] for pr in self.state["prs"]]) + 1
             pr = new_pr(number, head, base, self.state["checks"], isDraft=args.draft,
                         title=args.title or self.git("log", "-1", "--format=%s", "refs/heads/" + head, remote=True),
-                        body=Path(args.body_file).read_text() if args.body_file else args.body or "")
+                        body=read_body_file(args.body_file) if args.body_file else args.body or "")
             self.state["prs"].append(pr)
             self.save("create", [pr])
             return pr["url"], 0
@@ -181,7 +185,7 @@ class GitHubFixture:
             if args.title is not None:
                 pr["title"] = args.title
             if args.body is not None or args.body_file:
-                pr["body"] = Path(args.body_file).read_text() if args.body_file else args.body
+                pr["body"] = read_body_file(args.body_file) if args.body_file else args.body
             self.save("edit", [pr])
             return pr["url"], 0
         if args.action == "checks":
