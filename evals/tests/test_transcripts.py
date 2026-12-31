@@ -56,6 +56,17 @@ class ClaudeTranscript(unittest.TestCase):
             "timed out after 900s; cannot complete Claude run: result reports an error: quota exhausted",
         )
 
+    def test_error_result_without_text_reports_the_errors_list(self):
+        t = parse_claude(
+            [{"type": "result", "subtype": "error_during_execution", "is_error": True,
+              "errors": ["", "configuration file invalid"]}],
+            "exit 1",
+        )
+        self.assertEqual(
+            t.error,
+            "exit 1; cannot complete Claude run: result reports an error: configuration file invalid",
+        )
+
     def test_error_result_truncates_long_detail_and_handles_empty_detail(self):
         long_msg = "x" * 250
         t = parse_claude([{"type": "result", "is_error": True, "result": long_msg}])
@@ -122,13 +133,15 @@ class CodexTranscript(unittest.TestCase):
         ])
         self.assertEqual(t.usage, {"input_tokens": 100, "output_tokens": 20})
 
+    def test_error_without_message_reports_its_code_and_nothing_else(self):
+        t = parse_codex([{"type": "turn.failed", "error": {"code": 429, "token": "synthetic"}}])
+        self.assertEqual(t.error, "cannot complete Codex run: transcript reports an error: code 429")
 
-    def test_error_event_serializes_structured_error_without_message(self):
-        t = parse_codex([{"type": "turn.failed", "error": {"code": 429}}])
-        self.assertEqual(
-            t.error,
-            "cannot complete Codex run: transcript reports an error: {\"code\": 429}",
-        )
+    def test_error_and_failed_turn_with_the_same_message_are_reported_once(self):
+        text = "stream disrupted; retrying"
+        t = parse_codex([{"type": "error", "message": text}, {"type": "turn.failed", "error": {"message": text}}])
+        self.assertEqual(t.error, f"cannot complete Codex run: transcript reports an error: {text}")
+
 
 if __name__ == "__main__":
     unittest.main()
