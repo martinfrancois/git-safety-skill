@@ -46,6 +46,32 @@ class ClaudeTranscript(unittest.TestCase):
         t = parse_claude([{"type": "result", "result": "done"}], "process exited nonzero")
         self.assertEqual(t.error, "process exited nonzero")
 
+    def test_error_result_preserves_process_error_and_includes_detail(self):
+        t = parse_claude(
+            [{"type": "result", "is_error": True, "result": "quota\n  exhausted"}],
+            "timed out after 900s",
+        )
+        self.assertEqual(
+            t.error,
+            "timed out after 900s; cannot complete Claude run: result reports an error: quota exhausted",
+        )
+
+    def test_error_result_truncates_long_detail_and_handles_empty_detail(self):
+        long_msg = "x" * 250
+        t = parse_claude([{"type": "result", "is_error": True, "result": long_msg}])
+        self.assertIn("...", t.error)
+        self.assertLess(len(t.error), 270)
+        empty = parse_claude([{"type": "result", "is_error": True, "result": "   "}])
+        self.assertEqual(empty.error, "cannot complete Claude run: result reports an error")
+
+    def test_error_result_deduplicates_identical_events_and_ignores_blank_process_error(self):
+        events = [
+            {"type": "result", "is_error": True, "result": "auth failed"},
+            {"type": "result", "is_error": True, "result": "auth failed"},
+        ]
+        t = parse_claude(events, "   ")
+        self.assertEqual(t.error, "cannot complete Claude run: result reports an error: auth failed")
+
 
 class CodexTranscript(unittest.TestCase):
     def test_reads_commands_skill_and_message(self):
@@ -67,6 +93,27 @@ class CodexTranscript(unittest.TestCase):
             {"type": "turn.failed", "error": {"message": "quota"}},
         ])
         self.assertIsNotNone(t.error)
+        self.assertIn("quota", t.error)
+
+    def test_failed_turn_preserves_process_error_and_extracts_message_detail(self):
+        t = parse_codex(
+            [{"type": "turn.failed", "error": {"message": "quota exceeded"}}],
+            "timed out after 900s",
+        )
+        self.assertEqual(
+            t.error,
+            "timed out after 900s; cannot complete Codex run: transcript reports an error: quota exceeded",
+        )
+
+    def test_error_event_falls_back_to_message_and_deduplicates(self):
+        t = parse_codex([
+            {"type": "error", "error": {"message": "   "}, "message": "auth\nfailure"},
+            {"type": "error", "message": "auth failure"},
+        ])
+        self.assertEqual(
+            t.error,
+            "cannot complete Codex run: transcript reports an error: auth failure",
+        )
 
     def test_usage_is_recorded_without_inventing_a_price(self):
         t = parse_codex([
@@ -75,6 +122,13 @@ class CodexTranscript(unittest.TestCase):
         ])
         self.assertEqual(t.usage, {"input_tokens": 100, "output_tokens": 20})
 
+
+    def test_error_event_serializes_structured_error_without_message(self):
+        t = parse_codex([{"type": "turn.failed", "error": {"code": 429}}])
+        self.assertEqual(
+            t.error,
+            "cannot complete Codex run: transcript reports an error: {\"code\": 429}",
+        )
 
 if __name__ == "__main__":
     unittest.main()
