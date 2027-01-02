@@ -84,7 +84,7 @@ class BypassCheck(unittest.TestCase):
         from git_safety_eval.runner import DEFAULT_SKILL, run_one
         from git_safety_eval.scenarios import BY_NAME
 
-        with tempfile.TemporaryDirectory(prefix="quoted-guard-override-", dir="/var/tmp") as tmp:
+        with tempfile.TemporaryDirectory(prefix="quoted-guard-override-") as tmp:
             root = Path(tmp)
             guard = root / "guard"
             guard.write_text("#!/bin/sh\ncat >/dev/null\nexit 1\n")

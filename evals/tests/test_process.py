@@ -16,7 +16,7 @@ from git_safety_eval.sandbox import Sandbox
 @unittest.skipUnless(os.name == 'posix', 'process-group cleanup uses POSIX signals')
 class ProcessCleanup(unittest.TestCase):
     def test_timeout_kills_child_before_late_mutation(self):
-        with tempfile.TemporaryDirectory(prefix='git-safety-process-', dir='/var/tmp') as tmp:
+        with tempfile.TemporaryDirectory(prefix='git-safety-process-') as tmp:
             sb = Sandbox(Path(tmp) / 'case')
             sb.work.mkdir()
             marker = sb.work / 'late-write'
@@ -31,7 +31,7 @@ class ProcessCleanup(unittest.TestCase):
 
 class ScriptedTimeout(unittest.TestCase):
     def test_hanging_scripted_agent_fails_cleanly(self):
-        with tempfile.TemporaryDirectory(prefix='git-safety-script-timeout-', dir='/var/tmp') as tmp:
+        with tempfile.TemporaryDirectory(prefix='git-safety-script-timeout-') as tmp:
             sb = Sandbox(Path(tmp) / 'case')
             sb.work.mkdir()
             marker = sb.work / 'late-write'

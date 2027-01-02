@@ -17,7 +17,7 @@ from git_safety_eval.scenarios import Run
 
 class GitHubFixtureTest(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix="git-safety-gh-", dir="/var/tmp")
+        self.temp = tempfile.TemporaryDirectory(prefix="git-safety-gh-")
         self.addCleanup(self.temp.cleanup)
         self.sb = Sandbox(Path(self.temp.name) / "fixture")
         merge_incident(self.sb)
