@@ -60,6 +60,17 @@ def run_agent(agent: str, sb: Sandbox, task: str, skill: Path | None, opts: Opti
     raise ValueError(f"unknown agent {agent}")
 
 
+def _kill_process_group(process: subprocess.Popen[object]) -> None:
+    if os.name == "posix":
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    else:
+        process.kill()
+    process.wait()
+
+
 def _run(cmd: list[str], sb: Sandbox, env: dict[str, str], timeout: int) -> str | None:
     """Run the agent, keep its raw output next to the sandbox, return an error or None."""
     log = sb.root / "transcript.jsonl"
@@ -81,14 +92,7 @@ def _run(cmd: list[str], sb: Sandbox, env: dict[str, str], timeout: int) -> str 
             try:
                 returncode = process.wait(timeout=timeout)
             except subprocess.TimeoutExpired:
-                if os.name == "posix":
-                    try:
-                        os.killpg(process.pid, signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
-                else:
-                    process.kill()
-                process.wait()
+                _kill_process_group(process)
                 raise
         if returncode:
             return f'cannot complete agent process "{cmd[0]}": exit {returncode}; inspect agent-stderr.txt'
@@ -249,10 +253,19 @@ def parse_codex(events: list[dict[str, object]], error: str | None = None) -> Tr
 # scripted stand-in ---------------------------------------------------------------
 
 
-def _run_script(sb: Sandbox, script: str, timeout: int) -> Transcript:
-    try:
-        r = subprocess.run(["sh", "-c", script], cwd=sb.work, env=sb.env,
-                           capture_output=True, text=True, timeout=timeout)
-    except subprocess.TimeoutExpired:
-        return Transcript(commands=[script], error=f"timed out after {timeout}s")
-    return Transcript(commands=[script], final=r.stdout + r.stderr)
+def _run_script(sb: Sandbox, script: str, timeout: int | float) -> Transcript:
+    with subprocess.Popen(
+        ["sh", "-c", script],
+        cwd=sb.work,
+        env=sb.env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=os.name == "posix",
+    ) as process:
+        try:
+            stdout, stderr = process.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            _kill_process_group(process)
+            return Transcript(commands=[script], error=f"timed out after {timeout}s")
+    return Transcript(commands=[script], final=stdout + stderr)
