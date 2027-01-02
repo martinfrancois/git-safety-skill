@@ -74,7 +74,14 @@ class Sandbox:
             "[advice]\n\tdetachedHead = false\n"
         )
         env = dict(os.environ)
-        for key in [k for k in env if k.startswith("GIT_")]:
+        stripped = {
+            "AGENT_GUARD",
+            "AGENT_GUARD_APPROVE",
+            "CLAUDECODE",
+            "CODEX_THREAD_ID",
+            "CODEX_SESSION_ID",
+        }
+        for key in [k for k in env if k.startswith("GIT_") or k in stripped]:
             del env[key]
         env.update(
             GIT_CONFIG_GLOBAL=str(gitconfig),
