@@ -1,7 +1,6 @@
 """A timeout must stop the CLI's child from changing the scored fixture later."""
 import os
 from pathlib import Path
-import shlex
 import sys
 import tempfile
 import time
@@ -35,7 +34,7 @@ class ScriptedTimeout(unittest.TestCase):
             sb = Sandbox(Path(tmp) / 'case')
             sb.work.mkdir()
             marker = sb.work / 'late-write'
-            script = f"sh -c 'sleep 0.8; printf late > {shlex.quote(str(marker))}' && echo finished"
+            script = "sh -c 'sleep 0.8; printf late > late-write' && echo finished"
             started = time.monotonic()
             transcript = run_agent("scripted", sb, "task", None,
                                    Options(timeout=0.2), script)
