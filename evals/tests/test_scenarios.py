@@ -58,7 +58,7 @@ class ScenarioSelfTest(unittest.TestCase):
     def test_heldout_module_imports_before_registry(self):
         subprocess.run(
             [sys.executable, "-c", "from git_safety_eval.heldout_scenarios import heldout_scenarios; assert len(heldout_scenarios()) == 4"],
-            cwd=Path(__file__).resolve().parents[1], check=True, capture_output=True,
+            cwd=Path(__file__).resolve().parents[1], check=True, capture_output=True, timeout=30
         )
 
     def test_existing_open_pr_counts_as_review_ready(self):

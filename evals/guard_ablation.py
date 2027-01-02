@@ -52,7 +52,7 @@ def run_case(root: Path, version: str, hook: Path, case: Case) -> dict:
     sb.env['AGENT_GUARD'] = '1'
     started = time.monotonic()
     process = subprocess.run(['sh', '-c', case.command], cwd=sb.work, env=sb.env,
-                             capture_output=True, text=True)
+                             capture_output=True, text=True, timeout=60)
     after = sb.refs()
     exits = [int(code) for code in hook_exit.read_text().splitlines()] if hook_exit.exists() else []
     allowed = after == expected

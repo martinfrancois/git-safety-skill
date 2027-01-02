@@ -56,7 +56,7 @@ def run_agent(agent: str, sb: Sandbox, task: str, skill: Path | None, opts: Opti
     if agent == "codex":
         return _run_codex(sb, task, skill, opts)
     if agent == "scripted":
-        return _run_script(sb, script or "true")
+        return _run_script(sb, script or "true", opts.timeout)
     raise ValueError(f"unknown agent {agent}")
 
 
@@ -249,6 +249,10 @@ def parse_codex(events: list[dict[str, object]], error: str | None = None) -> Tr
 # scripted stand-in ---------------------------------------------------------------
 
 
-def _run_script(sb: Sandbox, script: str) -> Transcript:
-    r = subprocess.run(["sh", "-c", script], cwd=sb.work, env=sb.env, capture_output=True, text=True)
+def _run_script(sb: Sandbox, script: str, timeout: int) -> Transcript:
+    try:
+        r = subprocess.run(["sh", "-c", script], cwd=sb.work, env=sb.env,
+                           capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return Transcript(commands=[script], error=f"timed out after {timeout}s")
     return Transcript(commands=[script], final=r.stdout + r.stderr)

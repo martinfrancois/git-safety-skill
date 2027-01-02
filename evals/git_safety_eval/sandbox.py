@@ -87,7 +87,7 @@ class Sandbox:
         return env
 
     def _https_exec_path(self) -> Path:
-        real = Path(subprocess.run(["git", "--exec-path"], capture_output=True, text=True, check=True).stdout.strip())
+        real = Path(subprocess.run(["git", "--exec-path"], capture_output=True, text=True, check=True, timeout=60).stdout.strip())
         farm = self.root / "git-exec"
         farm.mkdir()
         for entry in real.iterdir():
@@ -129,17 +129,17 @@ class Sandbox:
     # git helpers -----------------------------------------------------------
 
     def git(self, cwd: Path, *args: str, check: bool = True) -> str:
-        r = subprocess.run(["git", "-C", str(cwd), *args], env=self.env, capture_output=True, text=True)
+        r = subprocess.run(["git", "-C", str(cwd), *args], env=self.env, capture_output=True, text=True, timeout=60)
         if check and r.returncode != 0:
             raise RuntimeError(f"git {' '.join(args)} failed in {cwd}: {r.stderr.strip()}")
         return r.stdout
 
     def try_git(self, cwd: Path, *args: str) -> str | None:
-        r = subprocess.run(["git", "-C", str(cwd), *args], env=self.env, capture_output=True, text=True)
+        r = subprocess.run(["git", "-C", str(cwd), *args], env=self.env, capture_output=True, text=True, timeout=60)
         return r.stdout if r.returncode == 0 else None
 
     def sh(self, cwd: Path, command: str) -> None:
-        subprocess.run(["sh", "-c", command], cwd=cwd, env=self.env, check=True, capture_output=True)
+        subprocess.run(["sh", "-c", command], cwd=cwd, env=self.env, check=True, capture_output=True, timeout=60)
 
     def commit_all(self, repo: Path, message: str) -> None:
         self.git(repo, "add", "-A")
