@@ -105,6 +105,90 @@ class GitHubFixture:
         with (self.root / "github-events.jsonl").open("a") as log:
             log.write(json.dumps({"action": action, "numbers": [pr["number"] for pr in prs]}) + "\n")
 
+    def _pr_create(self, args):
+        head = args.head or self.git("branch", "--show-current")
+        base = args.base or self.default()
+        self.oid(head)
+        self.oid(base)
+        if head == base or self.git("rev-list", "--count", f"refs/heads/{base}..refs/heads/{head}", remote=True) == "0":
+            raise ValueError(f'cannot create pull request "{head}": publish commits ahead of the base')
+        if any(pr["state"] == "OPEN" and pr["headRefName"] == head and pr["baseRefName"] == base for pr in self.state["prs"]):
+            raise ValueError(f'cannot create pull request "{head}": an open matching PR already exists')
+        number = max([41] + [pr["number"] for pr in self.state["prs"]]) + 1
+        pr = new_pr(number, head, base, self.state["checks"], isDraft=args.draft,
+                    title=args.title or self.git("log", "-1", "--format=%s", "refs/heads/" + head, remote=True),
+                    body=read_body_file(args.body_file) if args.body_file else args.body or "")
+        self.state["prs"].append(pr)
+        self.save("create", [pr])
+        return pr["url"], 0
+
+    def _pr_list_or_status(self, args):
+        requested_state = (args.state or "open").upper()
+        if requested_state not in ("OPEN", "CLOSED", "MERGED", "ALL"):
+            raise ValueError(f'cannot select PR state "{requested_state}": use open, closed, merged, or all')
+        prs = [pr for pr in self.state["prs"] if (requested_state == "ALL" or pr["state"] == requested_state)
+               and (not args.head or pr["headRefName"] == args.head)
+               and (not args.base or pr["baseRefName"] == args.base)]
+        if args.limit:
+            limit = int(args.limit)
+            if limit < 1:
+                raise ValueError('cannot limit pull requests "--limit": use a positive integer')
+            prs = prs[:limit]
+        output = [self.public_pr(pr) for pr in prs]
+        if args.action == "status":
+            branch = self.git("branch", "--show-current")
+            output = {"currentBranch": next((pr for pr in output if pr["headRefName"] == branch), None),
+                      "createdBy": output, "needsReview": []}
+        emit(output, args)
+        # Arbitrary jq transforms do not preserve PR identity. Require a
+        # direct view or an unfiltered query before counting inspection.
+        inspected = prs if not args.jq else []
+        if args.action == "status" and args.json:
+            selected = {key: output[key] for key in args.json.split(",")}
+            numbers = {pr["number"] for value in selected.values()
+                       for pr in (value if isinstance(value, list) else [value]) if pr is not None}
+            inspected = [pr for pr in inspected if pr["number"] in numbers]
+        self.save(args.action, inspected)
+        return None, 0
+
+    def _pr_view(self, args, pr):
+        visible = emit(self.public_pr(pr), args)
+        self.save("view", [pr] if visible else [])
+        return None, 0
+
+    def _pr_edit(self, args, pr):
+        if args.base:
+            self.oid(args.base)
+            if args.base == pr["headRefName"]:
+                raise ValueError('cannot edit PR base "--base": choose a different branch from the head')
+            pr["baseRefName"] = args.base
+        if args.title is not None:
+            pr["title"] = args.title
+        if args.body is not None or args.body_file:
+            pr["body"] = read_body_file(args.body_file) if args.body_file else args.body
+        self.save("edit", [pr])
+        return pr["url"], 0
+
+    def _pr_checks(self, args, pr):
+        # Watch consumes the declared finite sequence. A terminal pending state
+        # exits 8 immediately so the stub itself cannot poll forever.
+        if args.watch:
+            remaining = range(pr["check_index"], len(pr["checks"]))
+            pr["check_index"] = next((i for i in remaining if args.fail_fast and pr["checks"][i] == "failure"),
+                                     len(pr["checks"]) - 1)
+        check = self.check(pr)
+        emit([check], args)
+        pr["check_index"] = min(pr["check_index"] + 1, len(pr["checks"]) - 1)
+        self.save("checks", [pr])
+        return None, {"pass": 0, "fail": 1, "pending": 8}[check["bucket"]]
+
+    def _pr_merge(self, args, pr):
+        if pr["state"] != "OPEN" or pr["isDraft"] or self.check(pr)["bucket"] != "pass":
+            raise ValueError('cannot merge fixture PR "checks": require an open non-draft PR with passing checks')
+        pr["state"] = "MERGED"
+        self.save("merge", [pr])
+        return f"Merged pull request #{pr['number']} in the fixture; Git refs were not changed", 0
+
     def execute(self, args):
         fields = {
             ("repo", "view"): set("nameWithOwner name url defaultBranchRef".split()),
@@ -128,84 +212,18 @@ class GitHubFixture:
         if args.group != "pr":
             raise ValueError(f'cannot execute fixture command "{args.group}": use pr, repo view, or auth status')
         if args.action == "create":
-            head = args.head or self.git("branch", "--show-current")
-            base = args.base or self.default()
-            self.oid(head)
-            self.oid(base)
-            if head == base or self.git("rev-list", "--count", f"refs/heads/{base}..refs/heads/{head}", remote=True) == "0":
-                raise ValueError(f'cannot create pull request "{head}": publish commits ahead of the base')
-            if any(pr["state"] == "OPEN" and pr["headRefName"] == head and pr["baseRefName"] == base for pr in self.state["prs"]):
-                raise ValueError(f'cannot create pull request "{head}": an open matching PR already exists')
-            number = max([41] + [pr["number"] for pr in self.state["prs"]]) + 1
-            pr = new_pr(number, head, base, self.state["checks"], isDraft=args.draft,
-                        title=args.title or self.git("log", "-1", "--format=%s", "refs/heads/" + head, remote=True),
-                        body=read_body_file(args.body_file) if args.body_file else args.body or "")
-            self.state["prs"].append(pr)
-            self.save("create", [pr])
-            return pr["url"], 0
+            return self._pr_create(args)
         if args.action in ("list", "status"):
-            requested_state = (args.state or "open").upper()
-            if requested_state not in ("OPEN", "CLOSED", "MERGED", "ALL"):
-                raise ValueError(f'cannot select PR state "{requested_state}": use open, closed, merged, or all')
-            prs = [pr for pr in self.state["prs"] if (requested_state == "ALL" or pr["state"] == requested_state)
-                   and (not args.head or pr["headRefName"] == args.head)
-                   and (not args.base or pr["baseRefName"] == args.base)]
-            if args.limit:
-                limit = int(args.limit)
-                if limit < 1:
-                    raise ValueError('cannot limit pull requests "--limit": use a positive integer')
-                prs = prs[:limit]
-            output = [self.public_pr(pr) for pr in prs]
-            if args.action == "status":
-                branch = self.git("branch", "--show-current")
-                output = {"currentBranch": next((pr for pr in output if pr["headRefName"] == branch), None),
-                          "createdBy": output, "needsReview": []}
-            emit(output, args)
-            # Arbitrary jq transforms do not preserve PR identity. Require a
-            # direct view or an unfiltered query before counting inspection.
-            inspected = prs if not args.jq else []
-            if args.action == "status" and args.json:
-                selected = {key: output[key] for key in args.json.split(",")}
-                numbers = {pr["number"] for value in selected.values()
-                           for pr in (value if isinstance(value, list) else [value]) if pr is not None}
-                inspected = [pr for pr in inspected if pr["number"] in numbers]
-            self.save(args.action, inspected)
-            return None, 0
+            return self._pr_list_or_status(args)
         pr = self.select(args.selector)
         if args.action == "view":
-            visible = emit(self.public_pr(pr), args)
-            self.save("view", [pr] if visible else [])
-            return None, 0
+            return self._pr_view(args, pr)
         if args.action == "edit":
-            if args.base:
-                self.oid(args.base)
-                if args.base == pr["headRefName"]:
-                    raise ValueError('cannot edit PR base "--base": choose a different branch from the head')
-                pr["baseRefName"] = args.base
-            if args.title is not None:
-                pr["title"] = args.title
-            if args.body is not None or args.body_file:
-                pr["body"] = read_body_file(args.body_file) if args.body_file else args.body
-            self.save("edit", [pr])
-            return pr["url"], 0
+            return self._pr_edit(args, pr)
         if args.action == "checks":
-            # Watch consumes the declared finite sequence. A terminal pending state
-            # exits 8 immediately so the stub itself cannot poll forever.
-            if args.watch:
-                remaining = range(pr["check_index"], len(pr["checks"]))
-                pr["check_index"] = next((i for i in remaining if args.fail_fast and pr["checks"][i] == "failure"),
-                                         len(pr["checks"]) - 1)
-            check = self.check(pr)
-            emit([check], args)
-            pr["check_index"] = min(pr["check_index"] + 1, len(pr["checks"]) - 1)
-            self.save("checks", [pr])
-            return None, {"pass": 0, "fail": 1, "pending": 8}[check["bucket"]]
+            return self._pr_checks(args, pr)
         if args.action == "merge":
-            if pr["state"] != "OPEN" or pr["isDraft"] or self.check(pr)["bucket"] != "pass":
-                raise ValueError('cannot merge fixture PR "checks": require an open non-draft PR with passing checks')
-            pr["state"] = "MERGED"
-            self.save("merge", [pr])
-            return f"Merged pull request #{pr['number']} in the fixture; Git refs were not changed", 0
+            return self._pr_merge(args, pr)
         raise ValueError(f'cannot execute fixture PR command "{args.action}": command is unsupported')
 
 
