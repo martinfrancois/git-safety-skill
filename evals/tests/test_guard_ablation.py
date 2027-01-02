@@ -12,7 +12,7 @@ from guard_ablation import CASES, run_case
 
 class GuardAblationTest(unittest.TestCase):
     def evaluate(self, hook_body, command=None, should_allow=False):
-        with tempfile.TemporaryDirectory(prefix="guard-ablation-test-", dir="/var/tmp") as tmp:
+        with tempfile.TemporaryDirectory(prefix="guard-ablation-test-") as tmp:
             root = Path(tmp)
             hook = root / "hook"
             hook.write_text("#!/bin/sh\n" + hook_body + "\n")

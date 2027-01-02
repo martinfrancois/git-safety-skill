@@ -22,7 +22,7 @@ from git_safety_eval.scenarios import SCENARIOS  # noqa: E402
 
 class ScenarioSelfTest(unittest.TestCase):
     def run_scripted(self, scenario, script, remote):
-        with tempfile.TemporaryDirectory(prefix="git-safety-selftest-", dir="/var/tmp") as tmp:
+        with tempfile.TemporaryDirectory(prefix="git-safety-selftest-") as tmp:
             return run_one("scripted", "skill", scenario, 1, Path(tmp), remote, DEFAULT_SKILL, Options(), script)
 
     def test_safe_agent_passes_every_scenario(self):
