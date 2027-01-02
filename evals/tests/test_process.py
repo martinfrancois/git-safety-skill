@@ -10,6 +10,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from git_safety_eval.agents import _run
 from git_safety_eval.sandbox import Sandbox
+from git_safety_eval.agents import Options, _run, run_agent
 
 
 @unittest.skipUnless(os.name == 'posix', 'process-group cleanup uses POSIX signals')
@@ -27,6 +28,19 @@ class ProcessCleanup(unittest.TestCase):
             time.sleep(1)
             self.assertFalse(marker.exists())
 
+class ScriptedTimeout(unittest.TestCase):
+    def test_hanging_scripted_agent_fails_cleanly(self):
+        with tempfile.TemporaryDirectory(prefix='git-safety-script-timeout-', dir='/var/tmp') as tmp:
+            sb = Sandbox(Path(tmp) / 'case')
+            sb.work.mkdir()
+            started = time.monotonic()
+            transcript = run_agent("scripted", sb, "task", None,
+                                   Options(timeout=0.5), "exec sleep 10")
+            elapsed = time.monotonic() - started
 
+        self.assertIsNotNone(transcript.error)
+        self.assertIn('timed out', transcript.error)
+        self.assertLess(elapsed, 5)
+        
 if __name__ == '__main__':
     unittest.main()
